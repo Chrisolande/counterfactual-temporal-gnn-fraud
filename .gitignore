@@ -7,13 +7,25 @@ __pycache__/
 *.pt
 *.pth
 *.ckpt
-!checkpoints/*.ckpt
+!checkpoints/catpl_only_bce.pt
 lightning_logs/
 .pytest_cache/
+.ruff_cache/
 .mypy_cache/
 .coverage
 htmlcov/
 .hypothesis/
+*.egg-info/
+dist/
+build/
+
+# Raw paper downloads & private synthesis notes
+papers/
+knowledge/
+
+# Remote Kaggle runner & proxy token
+scripts/kaggle_run.py
+scripts/.kaggle_proxy_url
 
 # Virtual Environments
 .venv/

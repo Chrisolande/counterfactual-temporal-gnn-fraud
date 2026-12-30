@@ -63,8 +63,8 @@ dev = [
 ]
 
 [project.scripts]
-counterfraud = "main:main"
-counterfraud-train = "main:main"
+counterfraud = "counterfraud.cli:main"
+counterfraud-train = "counterfraud.train:main"
 
 [project.urls]
 Homepage = "https://github.com/Chrisolande/CounterFraud-GNN"
@@ -74,9 +74,6 @@ Repository = "https://github.com/Chrisolande/CounterFraud-GNN"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["counterfraud*"]
-
-[tool.setuptools]
-py-modules = ["main", "train_multi_seeds"]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"

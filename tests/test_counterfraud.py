@@ -1,89 +1,45 @@
-import numpy as np
+import pandas as pd
 import torch
 
-from counterfraud.causal import CausalInspector, CausalIntervener
-from counterfraud.metrics import compute_metrics
-from counterfraud.model import CaTGNN
+from counterfraud.data.features import build_features
+from counterfraud.losses.focal import FocalLoss
 
 
-def test_causal_inspector():
-    inspector = CausalInspector(env_ratio=0.25)
-    N, M, H = 4, 8, 2
-    alpha = torch.rand(N, M, H)
-    valid_mask = torch.ones(N, M, dtype=torch.bool)
-    valid_mask[:, 6:] = False  # slots 6,7 are padding
+def test_zero_future_edge_and_preprocessing_leakage(tmp_path):
+    # Synthetic chronological dataset with same-timestamp ties and unseen test category
+    rows = [
+        {"Time": 1, "Source": "S1", "Target": "T1", "Amount": 10.0, "Location": "L1", "Type": "A", "Labels": 0},
+        {"Time": 2, "Source": "S1", "Target": "T1", "Amount": 20.0, "Location": "L1", "Type": "A", "Labels": 1},
+        {"Time": 2, "Source": "S1", "Target": "T1", "Amount": 30.0, "Location": "L1", "Type": "A", "Labels": 0},
+        {"Time": 3, "Source": "S1", "Target": "T1", "Amount": 40.0, "Location": "L1", "Type": "A", "Labels": 0},
+        {"Time": 4, "Source": "S1", "Target": "T1", "Amount": 50.0, "Location": "L1", "Type": "A", "Labels": 1},
+        {"Time": 5, "Source": "S1", "Target": "T1", "Amount": 60.0, "Location": "L_NEW", "Type": "Z_NEW", "Labels": 0},
+        {"Time": 6, "Source": "S1", "Target": "T1", "Amount": 70.0, "Location": "L1", "Type": "A", "Labels": 1},
+        {"Time": 7, "Source": "S1", "Target": "T1", "Amount": 80.0, "Location": "L1", "Type": "A", "Labels": 0},
+        {"Time": 8, "Source": "S1", "Target": "T1", "Amount": 90.0, "Location": "L1", "Type": "A", "Labels": 0},
+        {"Time": 9, "Source": "S1", "Target": "T1", "Amount": 100.0, "Location": "L1", "Type": "A", "Labels": 1},
+    ]
+    csv_path = tmp_path / "synth.csv"
+    cache_path = tmp_path / "synth.pt"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
 
-    env_mask, causal_mask, importance = inspector(alpha, valid_mask)
+    data = build_features(str(csv_path), cache_path=str(cache_path), train_ratio=0.5)
+    times = data["times"].numpy()
 
-    assert env_mask.shape == (N, M)
-    assert causal_mask.shape == (N, M)
-    assert importance.shape == (N, M)
-    # Valid slots must be partitioned into either env or causal
-    assert torch.all((env_mask | causal_mask) == valid_mask)
-    # No overlap
-    assert not torch.any(env_mask & causal_mask)
+    # Every edge (neighbor -> node) must be strictly past: times[nbr] < times[i]
+    for i, nbrs in enumerate(data["adj"]):
+        for nbr, _rel in nbrs:
+            assert times[nbr] < times[i], f"Non-causal edge {nbr} (t={times[nbr]}) -> {i} (t={times[i]})"
 
-
-def test_causal_intervener():
-    intervener = CausalIntervener(top_k=3)
-    N, M, H, d_h = 4, 8, 2, 16
-    V = torch.randn(N, M, H, d_h)
-    importance = torch.rand(N, M)
-    valid_mask = torch.ones(N, M, dtype=torch.bool)
-    env_mask = torch.zeros(N, M, dtype=torch.bool)
-    env_mask[:, :2] = True
-    causal_mask = valid_mask & (~env_mask)
-
-    V_intervened, lam = intervener(V, importance, env_mask, causal_mask)
-    assert V_intervened.shape == V.shape
-    assert lam.shape == (N, M)
-    # Non-environment slots should remain untouched
-    assert torch.allclose(V_intervened[:, 2:], V[:, 2:])
+    # Unseen categories at test time must map to index 0 (<UNK>)
+    assert int(data["X_cat"][5, 0]) == 0
+    assert int(data["X_cat"][5, 1]) == 0
 
 
-def test_compute_metrics():
-    y_true = np.array([0, 1, 0, 1, 1, 0])
-    y_prob = np.array([0.1, 0.9, 0.2, 0.8, 0.7, 0.3])
-    m = compute_metrics(y_true, y_prob, threshold=0.5)
-
-    assert "auroc" in m
-    assert "auprc" in m
-    assert "macro_f1" in m
-    assert m["auroc"] > 0.9
-    assert m["macro_f1"] == 1.0
-
-
-def test_model_forward():
-    model = CaTGNN(
-        cont_dim=10,
-        cat_dims=[5, 8],
-        emb_dim=4,
-        hidden_dim=16,
-        heads=2,
-        num_relations=3,
-        env_ratio=0.2,
-        top_k=2,
-    )
-    N, M = 4, 6
-    x_target_cont = torch.randn(N, 10)
-    x_target_cat = torch.tensor([[1, 2], [0, 3], [2, 1], [4, 0]], dtype=torch.long)
-    x_neighbor_cont = torch.randn(N, M, 10)
-    x_neighbor_cat = torch.zeros(N, M, 2, dtype=torch.long)
-    t_gap = torch.rand(N, M)
-    valid_mask = torch.ones(N, M, dtype=torch.bool)
-    rel_ids = torch.zeros(N, M, dtype=torch.long)
-
-    out = model(
-        x_target_cont=x_target_cont,
-        x_target_cat=x_target_cat,
-        x_neighbor_cont=x_neighbor_cont,
-        x_neighbor_cat=x_neighbor_cat,
-        t_gap=t_gap,
-        valid_mask=valid_mask,
-        rel_ids=rel_ids,
-        intervene=True,
-    )
-
-    assert "logits" in out
-    assert "logits_intervened" in out
-    assert out["logits"].shape == (N,)
+def test_focal_loss_positive_weight_polarity():
+    fl = FocalLoss(alpha=0.75, gamma=2.0)
+    logit = torch.tensor([0.0])
+    loss_pos = fl(logit, torch.tensor([1.0]))
+    loss_neg = fl(logit, torch.tensor([0.0]))
+    # Minority fraud (y=1) must receive higher weight than benign (y=0)
+    assert loss_pos.item() > loss_neg.item()

@@ -1,4 +1,12 @@
-from counterfraud.causal.inspector import CausalInspector
-from counterfraud.causal.intervener import CausalIntervener
+from counterfraud.causal.adversary import ConfounderAdversary, grad_reverse
+from counterfraud.causal.spectral_inspector import (
+    LearnableCausalIntervener,
+    SpectralGuidedInspector,
+)
 
-__all__ = ["CausalInspector", "CausalIntervener"]
+__all__ = [
+    "ConfounderAdversary",
+    "LearnableCausalIntervener",
+    "SpectralGuidedInspector",
+    "grad_reverse",
+]

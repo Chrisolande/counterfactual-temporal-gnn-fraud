@@ -6,7 +6,7 @@ from torch import nn
 class FocalLoss(nn.Module):
     """Binary Focal Loss: FL(p_t) = -alpha_t * (1 - p_t)^gamma * log(p_t)."""
 
-    def __init__(self, alpha: float = 0.25, gamma: float = 2.0, reduction: str = "mean"):
+    def __init__(self, alpha: float = 0.75, gamma: float = 2.0, reduction: str = "mean"):
         super().__init__()
         assert reduction in ("mean", "sum", "none")
         self.alpha = alpha
