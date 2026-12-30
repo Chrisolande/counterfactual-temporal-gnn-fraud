@@ -10,7 +10,9 @@
 
 <p align="center"><img src="assets/hero_scoreboard.png" alt="CounterFraud-GNN held-out chronological S-FFSD scoreboard and conformal triage trade-off" width="100%"></p>
 
-Compact, causal temporal GNN fraud scorer (`1L, d=64`, **`252 KB`** self-contained bundle) with Mondrian conformal triage (`ALLOW` / `REVIEW` / `BLOCK`) and streaming alert explanations for **S-FFSD**.
+This project scores financial transactions for fraud in real time using only past transaction history. Each transaction flows through a small temporal graph neural network (`1L, d=64`, `252 KB` bundle) that builds its neighborhood strictly from earlier events on the same sender, receiver, location, and payment type, then outputs a fraud probability, a triage decision (`ALLOW`, `REVIEW`, or `BLOCK`) calibrated with conformal prediction, and the top linked transactions behind each alert.
+
+It ships as a self-contained Python package and CLI with no graph database required at inference time, benchmarked on the `77,881`-row **S-FFSD** dataset under a strict chronological `55 / 25 / 20` split.
 
 | Model | AUPRC | AUROC | Val-Frozen F1 | Oracle F1 | Conformal F-Cov / Eff | Bundle | CPU Latency |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
